@@ -123,6 +123,19 @@ pub fn project_accounts(
                 _ => None,
             })
             .collect(),
+        cash_transfer_legs: ledger
+            .events
+            .iter()
+            .filter(|e| {
+                matches!(e.kind, ActivityKind::TransferIn | ActivityKind::TransferOut)
+                    && e.contribution == Contribution::CashGross
+                    && e.cash
+                        .as_ref()
+                        .and_then(|c| c.gross)
+                        .is_some_and(|gross| !gross.is_zero())
+            })
+            .map(|e| (e.source.as_str(), e))
+            .collect(),
     };
     let mut state = start.unwrap_or_else(|| ProjectionState {
         date: range.start,
@@ -395,6 +408,9 @@ struct Projector<'a> {
     /// Incoming security transfer legs and conversions' arriving rows, whose
     /// lots never pool (`pool_lots`).
     transfers_in: BTreeSet<EventId>,
+    /// Cash transfer legs that move net contribution, by source activity
+    /// (`contribution_to_base`).
+    cash_transfer_legs: HashMap<&'a str, &'a EconomicEvent>,
 }
 
 struct Reduction {
@@ -1008,7 +1024,7 @@ impl Projector<'_> {
             let account_currency = state.currency.clone();
             let amount_account =
                 self.to_account_currency(gross, event, account_currency.as_str(), run)?;
-            let amount_base = self.gross_to_base(gross, event, run);
+            let amount_base = self.contribution_to_base(gross, event, run);
             state.net_contribution += amount_account;
             state.net_contribution_base += amount_base;
         }
@@ -1080,6 +1096,53 @@ impl Projector<'_> {
                 Decimal::ZERO
             }
         }
+    }
+
+    /// A cash transfer between two accounts moves the same money out of one
+    /// and into the other, so both legs book one base value: the leg already
+    /// in the base currency if either is, else the outgoing leg at its date's
+    /// rate. Each leg at its own day's rate would leave the gap between that
+    /// rate and the one the transfer was made at in the portfolio's net
+    /// contribution. Other contributions, and a leg whose counterpart cannot
+    /// be priced, convert at the day's rate.
+    fn contribution_to_base(
+        &self,
+        gross: Decimal,
+        event: &EconomicEvent,
+        run: &mut RunLog,
+    ) -> Decimal {
+        let anchored = self.transfer_anchor(event).and_then(|anchor| {
+            let anchor_gross = anchor.cash.as_ref().and_then(|c| c.gross)?.abs();
+            self.fx.convert(
+                anchor_gross,
+                anchor.currency.as_str(),
+                self.base(),
+                anchor.date,
+            )
+        });
+        match anchored {
+            Some(base) if gross.is_sign_negative() => -base,
+            Some(base) => base,
+            None => self.gross_to_base(gross, event, run),
+        }
+    }
+
+    /// The leg whose base value a paired cash transfer between two accounts
+    /// books on both legs (`contribution_to_base`).
+    fn transfer_anchor(&self, event: &EconomicEvent) -> Option<&EconomicEvent> {
+        let pair = self.pair(event).filter(|pair| {
+            !pair.security && !pair.contribution_neutral && pair.in_account != pair.out_account
+        })?;
+        let outgoing = *self.cash_transfer_legs.get(pair.transfer_out.as_str())?;
+        let incoming = *self.cash_transfer_legs.get(pair.transfer_in.as_str())?;
+        let base = self.base();
+        Some(
+            if incoming.currency.as_str() == base && outgoing.currency.as_str() != base {
+                incoming
+            } else {
+                outgoing
+            },
+        )
     }
 
     fn explicit_rate(&self, event: &EconomicEvent) -> Option<Decimal> {
