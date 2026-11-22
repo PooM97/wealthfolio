@@ -123,6 +123,8 @@ fn is_allowed_external_url(url: &str) -> bool {
 #[serde(rename_all = "camelCase")]
 pub struct AppInfo {
     version: String,
+    /// Short commit of the build, absent when the build had no git metadata.
+    commit: Option<String>,
     db_path: String,
     logs_dir: String,
 }
@@ -384,6 +386,7 @@ fn open_external_link(app_handle: &AppHandle, url: &str) -> Result<(), String> {
 #[tauri::command]
 pub async fn get_app_info(app_handle: AppHandle, state: ProfileAccess) -> Result<AppInfo, String> {
     let version = app_handle.package_info().version.to_string();
+    let commit = option_env!("WF_GIT_COMMIT").map(str::to_string);
 
     let db_path = state.database_path().to_string();
     let logs_dir = app_handle
@@ -396,6 +399,7 @@ pub async fn get_app_info(app_handle: AppHandle, state: ProfileAccess) -> Result
 
     Ok(AppInfo {
         version,
+        commit,
         db_path,
         logs_dir,
     })

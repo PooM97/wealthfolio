@@ -24,6 +24,7 @@ import { copyText } from "@wealthfolio/ui/lib/clipboard";
 export default function AboutSettingsPage() {
   const { t } = useTranslation();
   const [version, setVersion] = useState<string>("");
+  const [commit, setCommit] = useState<string>("");
   const [dbPath, setDbPath] = useState<string>("");
   const [logsDir, setLogsDir] = useState<string>("");
   const { isMobile } = usePlatform();
@@ -34,6 +35,7 @@ export default function AboutSettingsPage() {
     if (!isMobile) {
       getAppInfo().then((info) => {
         setVersion(info.version);
+        setCommit(info.commit || "");
         setDbPath(info.dbPath || "");
         setLogsDir(info.logsDir);
       });
@@ -41,6 +43,7 @@ export default function AboutSettingsPage() {
       // On mobile, only get version
       getAppInfo().then((info) => {
         setVersion(info.version);
+        setCommit(info.commit || "");
         setDbPath(info.dbPath || "");
       });
     }
@@ -51,6 +54,10 @@ export default function AboutSettingsPage() {
   };
 
   const isCheckingUpdate = checkUpdateMutation.isPending;
+
+  // Forks build off their own commits, so the build identifies itself: 3.13.1 (e9410048)
+  const commitSuffix = commit ? ` (${commit})` : "";
+  const versionLabel = version ? `${version}${commitSuffix}` : "N/A";
 
   const handleCopy = async (value: string, label: string) => {
     try {
@@ -87,7 +94,7 @@ export default function AboutSettingsPage() {
           <div className="flex flex-col">
             <CardTitle className="text-xl">Wealthfolio</CardTitle>
             <CardDescription>
-              {t("settings:about_version", { version: version || "N/A" })}
+              {t("settings:about_version", { version: versionLabel })}
             </CardDescription>
           </div>
         </CardHeader>

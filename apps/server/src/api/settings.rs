@@ -114,6 +114,8 @@ const WEB_RUNTIME_TARGET: &str = "web-docker";
 #[serde(rename_all = "camelCase")]
 struct AppInfoResponse {
     version: String,
+    /// Short commit of the build, absent when the build had no git metadata.
+    commit: Option<String>,
     db_path: String,
     logs_dir: String,
 }
@@ -122,6 +124,7 @@ async fn get_app_info(
     axum::Extension(state): axum::Extension<Arc<AppState>>,
 ) -> ApiResult<Json<AppInfoResponse>> {
     let version = env!("CARGO_PKG_VERSION").to_string();
+    let commit = option_env!("WF_GIT_COMMIT").map(str::to_string);
 
     let db_path = state.db_path.clone();
 
@@ -137,6 +140,7 @@ async fn get_app_info(
 
     Ok(Json(AppInfoResponse {
         version,
+        commit,
         db_path,
         logs_dir,
     }))

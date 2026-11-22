@@ -78,6 +78,12 @@ ARG CONNECT_AUTH_PUBLISHABLE_KEY=
 ENV CONNECT_AUTH_URL=${CONNECT_AUTH_URL}
 ENV CONNECT_AUTH_PUBLISHABLE_KEY=${CONNECT_AUTH_PUBLISHABLE_KEY}
 
+# Build commit shown next to the version in About. .dockerignore excludes .git,
+# so the hash has to be passed in:
+#   docker build --build-arg WF_GIT_COMMIT="$(git rev-parse --short=8 HEAD)" .
+ARG WF_GIT_COMMIT=
+ENV WF_GIT_COMMIT=${WF_GIT_COMMIT}
+
 # Restore the real manifests (the recipe masks workspace versions) and sources
 COPY Cargo.toml Cargo.lock ./
 COPY config ./config

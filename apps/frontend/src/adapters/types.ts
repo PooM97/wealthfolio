@@ -195,6 +195,8 @@ export interface UpdateToolResultRequest {
  */
 export interface AppInfo {
   version: string;
+  /** Short commit of the build, absent when the build had no git metadata. */
+  commit?: string | null;
   dbPath: string;
   logsDir: string;
 }

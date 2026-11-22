@@ -12,6 +12,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        # Export it first so About shows the commit:
+        #   WF_GIT_COMMIT=$(git rev-parse --short=8 HEAD) docker compose ... build
+        WF_GIT_COMMIT: "${WF_GIT_COMMIT:-}"
     # Publish port to host for direct browser access
     ports:
       - "${WF_PORT:-8088}:8088"

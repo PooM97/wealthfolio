@@ -1,4 +1,4 @@
-use std::{env, fs, path::PathBuf};
+use std::{env, fs, path::PathBuf, process::Command};
 
 fn read_connect_api_url_from_dotenv() -> Option<String> {
     let manifest_dir = env::var("CARGO_MANIFEST_DIR").ok()?;
@@ -114,6 +114,8 @@ fn main() {
         println!("cargo:warning=CONNECT_AUTH_PUBLISHABLE_KEY is NOT set");
     }
 
+    emit_git_commit();
+
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
         && env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
     {
@@ -135,5 +137,76 @@ fn main() {
         .expect("failed to run tauri-build");
     } else {
         tauri_build::build()
+    }
+}
+
+/// Short commit of the tree being built, shown next to the version in About.
+/// `WF_GIT_COMMIT` wins so builds without a checkout (Docker ignores `.git`)
+/// can still be identified; otherwise ask git directly.
+fn emit_git_commit() {
+    println!("cargo:rerun-if-env-changed=WF_GIT_COMMIT");
+
+    let commit = env::var("WF_GIT_COMMIT")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .map(|v| shorten_commit(&v))
+        .or_else(read_git_head_commit);
+
+    if let Some(commit) = commit {
+        println!("cargo:rustc-env=WF_GIT_COMMIT={}", commit);
+    }
+}
+
+fn shorten_commit(commit: &str) -> String {
+    if commit.len() > 8 && commit.chars().all(|c| c.is_ascii_hexdigit()) {
+        commit[..8].to_string()
+    } else {
+        commit.to_string()
+    }
+}
+
+fn read_git_head_commit() -> Option<String> {
+    let manifest_dir = env::var("CARGO_MANIFEST_DIR").ok()?;
+
+    let output = Command::new("git")
+        .args(["rev-parse", "--short=8", "HEAD"])
+        .current_dir(&manifest_dir)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+
+    let commit = String::from_utf8(output.stdout).ok()?.trim().to_string();
+    if commit.is_empty() {
+        return None;
+    }
+
+    watch_git_head(&manifest_dir);
+    Some(commit)
+}
+
+/// Rebuild when HEAD moves; a missing path would mark the script always stale.
+fn watch_git_head(manifest_dir: &str) {
+    let Ok(output) = Command::new("git")
+        .args(["rev-parse", "--absolute-git-dir"])
+        .current_dir(manifest_dir)
+        .output()
+    else {
+        return;
+    };
+    if !output.status.success() {
+        return;
+    }
+    let Ok(git_dir) = String::from_utf8(output.stdout) else {
+        return;
+    };
+
+    let git_dir = PathBuf::from(git_dir.trim());
+    for path in [git_dir.join("HEAD"), git_dir.join("refs")] {
+        if path.exists() {
+            println!("cargo:rerun-if-changed={}", path.display());
+        }
     }
 }

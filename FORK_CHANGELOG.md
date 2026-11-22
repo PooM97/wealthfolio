@@ -8,6 +8,34 @@ conflict. See [FORK_README.md](FORK_README.md) for the workflow.
 
 ---
 
+## About shows the build's commit next to the version
+
+**Added** 2026-11-22, on upstream `v3.13.1`
+
+Settings → About reads `Version 3.13.1 (e9410048)` instead of `Version 3.13.1`.
+
+**Why.** The version number comes from upstream's release, so it cannot tell two
+builds apart: a fork build and the plain upstream release both report `3.13.1`,
+and so does every rebuild of the fork branch between two upstream releases.
+Since this fork ships its own images and rebuilds them whenever a change lands,
+there was no way to look at a running container and know which build it was —
+whether a deploy actually took, or which code a problem is in. The commit hash
+answers that on the screen that already exists for it.
+
+**What to know.** The hash is read from the checkout at build time. Docker
+builds have no checkout, because `.git` is excluded from the build context, so
+they are given it as the `WF_GIT_COMMIT` build argument — the build commands in
+[FORK_README.md](FORK_README.md) pass it. A build that gets neither falls back
+to showing the bare version, exactly as upstream does, rather than failing or
+showing an empty bracket.
+
+**Drop it when** upstream shows a build commit in About.
+
+**Verify.** Build with the commit passed in and open Settings → About: the hash
+must match `git rev-parse --short=8 HEAD` of the tree that was built.
+
+---
+
 ## Cross-currency transfers between your own accounts keep net deposit
 
 **Added** 2026-11-21, on upstream `v3.13.1`
