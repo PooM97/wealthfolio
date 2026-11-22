@@ -1,0 +1,26 @@
+# Wealthfolio fork - run the locally built image
+#
+# The fork publishes no images, so build from this checkout first (on the fork
+# branch), passing the commit so Settings → About can show which build it is:
+#
+#   docker build --build-arg WF_GIT_COMMIT="$(git rev-parse --short=8 HEAD)" \
+#     -t wealthfolio:latest .
+#
+# Then run it with production hardening from compose.yml:
+#
+#   docker compose --env-file .env.docker -f compose.yml -f compose.fork.yml up -d
+#
+# See FORK_README.md.
+
+services:
+  wealthfolio:
+    # Local build only; `wealthfolio/wealthfolio` is upstream and has none of
+    # the fork's changes.
+    image: wealthfolio:latest
+    # Replaces compose.yml's wealthfolio-data volume: Compose merges mounts by
+    # container path, so /data here wins and the named volume is dropped.
+    # Relative to the directory the compose files are in.
+    volumes:
+      - ./data:/data
+    # Fail on a missing local build instead of quietly pulling upstream's.
+    pull_policy: never
